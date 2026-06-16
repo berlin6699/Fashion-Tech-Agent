@@ -1,0 +1,42 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ai-layout-backend
+    restart: unless-stopped
+    environment:
+      DEERFLOW_ENABLED: ${DEERFLOW_ENABLED:-true}
+      DEERFLOW_BASE_URL: ${DEERFLOW_BASE_URL:-http://host.docker.internal:2026}
+      DEERFLOW_ASSISTANT_ID: ${DEERFLOW_ASSISTANT_ID:-ai-layout}
+      DEERFLOW_TIMEOUT_SECONDS: ${DEERFLOW_TIMEOUT_SECONDS:-60}
+      DEER_FLOW_INTERNAL_AUTH_TOKEN: ${DEER_FLOW_INTERNAL_AUTH_TOKEN:-}
+    volumes:
+      - ai-layout-generated:/app/generated
+      - ai-layout-uploads:/app/uploads
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=5).read()"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-}
+    container_name: ai-layout-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_started
+    ports:
+      - "${FRONTEND_PORT:-8080}:80"
+
+volumes:
+  ai-layout-generated:
+  ai-layout-uploads:

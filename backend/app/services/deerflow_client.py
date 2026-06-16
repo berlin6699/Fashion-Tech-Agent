@@ -172,6 +172,78 @@ class DeerFlowClient:
 
         return self._read_json_response(response, "DeerFlow run failed")
 
+    async def analyze_concept(
+        self,
+        concept_text: str,
+        mode: str,
+        template_id: str | None = None,
+    ) -> dict:
+        thread_id = await self.create_thread_id()
+        prompt = f"""
+你是 AI Layout 的服装作品集排版智能体。
+请根据用户的设计概念、排版模式和模板信息，输出结构化 JSON。
+
+要求：
+- 必须只返回 JSON，不要返回 Markdown。
+- JSON 字段必须包含：
+  - analysis_id
+  - keywords
+  - style_direction
+  - mood
+  - narrative
+  - layout_suggestions
+  - font_suggestions
+
+layout_suggestions 每项包含 id、name、description、tags。
+font_suggestions 每项包含 id、name、title_font、body_font、title_size、subtitle_size、body_size、tone。
+
+用户设计概念：
+{concept_text}
+
+排版模式：
+{mode}
+
+模板 ID：
+{template_id or "none"}
+""".strip()
+
+        try:
+            await self.create_thread(thread_id)
+        except DeerFlowError:
+            # Some DeerFlow deployments create threads lazily when a run starts.
+            logger.info("DeerFlow thread pre-create failed; trying run directly")
+
+        return await self.run_agent(thread_id, prompt)
+
+    async def generate_layout(self, payload: dict) -> dict:
+        thread_id = await self.create_thread_id()
+        prompt = f"""
+你是 AI Layout 的服装作品集版式生成智能体。
+请根据以下项目配置生成可供前端预览的结构化 JSON。
+
+要求：
+- 必须只返回 JSON，不要返回 Markdown。
+- JSON 字段必须包含：
+  - layout_id
+  - project_id
+  - title
+  - spreads
+  - project_info
+
+spreads 每项包含 index、title、preview_url、notes。
+如果无法生成真实 preview_url，请返回空字符串。
+
+项目配置：
+{payload}
+""".strip()
+
+        try:
+            await self.create_thread(thread_id)
+        except DeerFlowError:
+            logger.info("DeerFlow thread pre-create failed; trying run directly")
+
+        return await self.run_agent(thread_id, prompt)
+
     @staticmethod
     def _read_json_response(response: httpx.Response, error_prefix: str) -> dict:
         if response.is_error:

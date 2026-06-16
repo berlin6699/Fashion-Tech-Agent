@@ -42,7 +42,7 @@ _load_env_file(BASE_DIR / ".env")
 _load_env_file(DEERFLOW_ENV_PATH)
 
 DEERFLOW_BASE_URL = os.getenv("DEERFLOW_BASE_URL", "http://localhost:2026").rstrip("/")
-DEERFLOW_ASSISTANT_ID = os.getenv("DEERFLOW_ASSISTANT_ID", "lead_agent")
+DEERFLOW_ASSISTANT_ID = os.getenv("DEERFLOW_ASSISTANT_ID", "ai-layout")
 DEERFLOW_TIMEOUT_SECONDS = _parse_int(os.getenv("DEERFLOW_TIMEOUT_SECONDS"), 300)
 DEERFLOW_ENABLED = _parse_bool(os.getenv("DEERFLOW_ENABLED"), True)
 DEERFLOW_INTERNAL_AUTH_TOKEN = os.getenv("DEER_FLOW_INTERNAL_AUTH_TOKEN", "")
@@ -66,7 +66,7 @@ IMAGE_GENERATION_TIMEOUT_SECONDS = _parse_int(
 
 
 class Settings:
-    app_name: str = "Fashion Tech Agent Backend"
+    app_name: str = "AI Layout Backend"
     base_dir: Path = BASE_DIR
     workspace_dir: Path = WORKSPACE_DIR
     deerflow_env_path: Path = DEERFLOW_ENV_PATH

@@ -1,20 +1,20 @@
 import type {
-  CreateTaskResponse,
+  AiAnalysisResult,
+  AuthResponse,
+  ExportFormat,
+  ExportRecord,
   HealthResponse,
-  TaskResultResponse,
-  TaskStatusResponse,
-  UploadResponse,
+  LayoutModeId,
+  LayoutResult,
+  Project,
+  Template,
+  UsageSummary,
+  User,
 } from "../types";
 
 export const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, "") || "http://localhost:8000";
-
-interface StartTaskParams {
-  file_id: string;
-  generation_type: string;
-  skill_name: string;
-  user_prompt?: string;
-}
+  import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, "") ??
+  (import.meta.env.PROD ? "" : "http://localhost:8000");
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -61,6 +61,16 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   return readResponse<T>(response);
 }
 
+function jsonInit(method: string, body?: unknown): RequestInit {
+  return {
+    method,
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  };
+}
+
 export function resolveApiAssetUrl(url?: string | null): string {
   if (!url) return "";
 
@@ -76,38 +86,100 @@ export function resolveApiAssetUrl(url?: string | null): string {
   return `${API_BASE_URL}${url.startsWith("/") ? url : `/${url}`}`;
 }
 
-export async function uploadGarmentImage(file: File): Promise<UploadResponse> {
-  const formData = new FormData();
-  formData.append("file", file);
-
-  return requestJson<UploadResponse>("/api/upload", {
-    method: "POST",
-    body: formData,
-  });
+export function checkBackendHealth(): Promise<HealthResponse> {
+  return requestJson<HealthResponse>("/api/health");
 }
 
-export async function startGenerationTask(
-  params: StartTaskParams,
-): Promise<CreateTaskResponse> {
-  return requestJson<CreateTaskResponse>("/api/tasks", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(params),
-  });
+export function login(email: string, password: string): Promise<AuthResponse> {
+  return requestJson<AuthResponse>("/api/auth/login", jsonInit("POST", { email, password }));
 }
 
-export async function getTaskStatus(taskId: string): Promise<TaskStatusResponse> {
-  return requestJson<TaskStatusResponse>(`/api/tasks/${encodeURIComponent(taskId)}`);
-}
-
-export async function getGenerationResult(taskId: string): Promise<TaskResultResponse> {
-  return requestJson<TaskResultResponse>(
-    `/api/tasks/${encodeURIComponent(taskId)}/result`,
+export function register(name: string, email: string, password: string): Promise<AuthResponse> {
+  return requestJson<AuthResponse>(
+    "/api/auth/register",
+    jsonInit("POST", { name, email, password }),
   );
 }
 
-export async function checkBackendHealth(): Promise<HealthResponse> {
-  return requestJson<HealthResponse>("/api/health");
+export function getCurrentUser(): Promise<User> {
+  return requestJson<User>("/api/auth/me");
+}
+
+export function listProjects(): Promise<Project[]> {
+  return requestJson<Project[]>("/api/projects");
+}
+
+export function createProject(payload: {
+  name: string;
+  subtitle?: string;
+  mode: LayoutModeId;
+  template_id?: string;
+}): Promise<Project> {
+  return requestJson<Project>("/api/projects", jsonInit("POST", payload));
+}
+
+export function getProject(projectId: string): Promise<Project> {
+  return requestJson<Project>(`/api/projects/${encodeURIComponent(projectId)}`);
+}
+
+export function analyzeProject(
+  projectId: string,
+  payload: {
+    concept_text: string;
+    mode: LayoutModeId;
+    template_id?: string;
+  },
+): Promise<AiAnalysisResult> {
+  return requestJson<AiAnalysisResult>(
+    `/api/projects/${encodeURIComponent(projectId)}/analyze`,
+    jsonInit("POST", payload),
+  );
+}
+
+export function generateLayout(
+  projectId: string,
+  payload: {
+    analysis_id: string;
+    layout_style_id: string;
+    font_scheme_id: string;
+  },
+): Promise<LayoutResult> {
+  return requestJson<LayoutResult>(
+    `/api/projects/${encodeURIComponent(projectId)}/generate-layout`,
+    jsonInit("POST", payload),
+  );
+}
+
+export function listTemplates(category?: string): Promise<Template[]> {
+  const search = category && category !== "全部" ? `?category=${encodeURIComponent(category)}` : "";
+  return requestJson<Template[]>(`/api/templates${search}`);
+}
+
+export function getTemplate(templateId: string): Promise<Template> {
+  return requestJson<Template>(`/api/templates/${encodeURIComponent(templateId)}`);
+}
+
+export function createExport(
+  projectId: string,
+  payload: {
+    layout_id: string;
+    format: ExportFormat;
+  },
+): Promise<ExportRecord> {
+  return requestJson<ExportRecord>(
+    `/api/projects/${encodeURIComponent(projectId)}/exports`,
+    jsonInit("POST", payload),
+  );
+}
+
+export function listExports(): Promise<ExportRecord[]> {
+  return requestJson<ExportRecord[]>("/api/exports");
+}
+
+export function getExport(exportId: string): Promise<ExportRecord> {
+  return requestJson<ExportRecord>(`/api/exports/${encodeURIComponent(exportId)}`);
+}
+
+export function getUsageSummary(): Promise<UsageSummary> {
+  return requestJson<UsageSummary>("/api/usage/summary");
 }

@@ -1,3 +1,144 @@
+export type PlanId = "free" | "pro" | "studio";
+
+export type LayoutModeId = "basic" | "moodboard" | "experimental";
+
+export type ExportFormat = "idml" | "psd" | "pptx" | "pdf";
+
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+  plan: PlanId;
+}
+
+export interface AuthResponse {
+  token: string;
+  user: User;
+}
+
+export interface HealthResponse {
+  service: string;
+  status: string;
+  deerflow: {
+    enabled: boolean;
+    connected: boolean;
+    base_url: string;
+  };
+}
+
+export interface Project {
+  id: string;
+  name: string;
+  subtitle: string;
+  mode: LayoutModeId;
+  style: string;
+  export_format?: ExportFormat;
+  status: "draft" | "analyzed" | "generated" | "exported";
+  created_at: string;
+  updated_at: string;
+}
+
+export interface LayoutSuggestion {
+  id: string;
+  name: string;
+  description: string;
+  tags: string[];
+}
+
+export interface FontSuggestion {
+  id: string;
+  name: string;
+  title_font: string;
+  body_font: string;
+  title_size: string;
+  subtitle_size: string;
+  body_size: string;
+  tone: string;
+}
+
+export interface AiAnalysisResult {
+  analysis_id: string;
+  keywords: string[];
+  style_direction: string;
+  mood: string;
+  narrative: string;
+  layout_suggestions: LayoutSuggestion[];
+  font_suggestions: FontSuggestion[];
+}
+
+export interface LayoutSpread {
+  index: number;
+  title: string;
+  preview_url: string;
+  notes: string;
+}
+
+export interface LayoutResult {
+  layout_id: string;
+  project_id: string;
+  title: string;
+  spreads: LayoutSpread[];
+  project_info: {
+    mode: string;
+    style: string;
+    fonts: string;
+    size: string;
+  };
+}
+
+export interface Template {
+  id: string;
+  name: string;
+  subtitle: string;
+  category: string;
+  tags: string[];
+  preview_tone: string;
+  page_count: number;
+  usage_count: number;
+  mode: LayoutModeId;
+  description: string;
+}
+
+export interface ExportRecord {
+  id: string;
+  project_id: string;
+  project_name: string;
+  format: ExportFormat;
+  status: "ready" | "expired" | "processing";
+  file_url: string;
+  file_size: string;
+  spread_count: number;
+  created_at: string;
+  expires_at: string;
+}
+
+export interface UsageSummary {
+  month_projects: number;
+  month_exports: number;
+  ai_calls: number;
+  avg_duration_seconds: number;
+  quota_used: number;
+  quota_limit: number;
+  monthly_trend: Array<{ month: string; projects: number; exports: number }>;
+  format_breakdown: Array<{ format: ExportFormat; count: number }>;
+  style_preference: Array<{ style: string; count: number }>;
+  mode_distribution: Array<{ mode: string; percent: number }>;
+}
+
+export interface ProjectDraft {
+  projectId?: string;
+  mode?: LayoutModeId;
+  templateId?: string;
+  conceptText?: string;
+  analysis?: AiAnalysisResult;
+  layoutStyleId?: string;
+  fontSchemeId?: string;
+  layout?: LayoutResult;
+  currentSpread?: number;
+  exportFormat?: ExportFormat;
+  exportRecord?: ExportRecord;
+}
+
 export type GenerationTypeId = "frontBack" | "details" | "process" | "techPack";
 
 export type GenerationType =
@@ -100,17 +241,4 @@ export interface TaskResultResponse extends Partial<GenerationResult> {
   status?: TaskStatus;
   result?: GenerationResult;
   message?: string;
-}
-
-export interface HealthResponse {
-  status: string;
-  service?: string;
-  version?: string;
-  message?: string;
-  deerflow?: {
-    enabled: boolean;
-    base_url: string;
-    connected: boolean;
-  };
-  mock?: boolean;
 }

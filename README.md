@@ -1,55 +1,44 @@
-# Fashion-Tech-Agent
+# AI Layout
 
-Fashion Tech Agent 是一个用于上传服装照片并生成服装技术图、款式图和 Tech Pack 的前后端项目。
+AI Layout is a full-stack demo for an AI-powered editorial layout product. It turns fashion design concepts into portfolio layout directions, font pairings, spread previews, and mock export files.
 
-## Tech Stack
+## Product Preview
 
-- React + Vite + TypeScript
-- Tailwind CSS
-- shadcn/ui 风格组件
-- lucide-react 图标
-- FastAPI 业务后端
-- DeerFlow Agent 接入
-- Tongyi-MAI/Z-Image-Turbo 图像生成接入
+The screenshots below are captured from the running Docker deployment at `http://localhost:8080`.
 
-## Project Structure
+### Home
 
-```txt
-src/
-  components/
-  data/
-  services/
-  types/
-backend/
-  app/
-    api/
-    core/
-    models/
-    services/
-  main.py
-  requirements.txt
-```
+![AI Layout home](docs/screenshots/01-home.png)
 
-## Frontend
+### Auth
 
-```bash
-npm install
-npm run dev
-```
+![AI Layout login modal](docs/screenshots/02-login-modal.png)
 
-默认前端地址：
+### Workspace
 
-```txt
-http://localhost:5173
-```
+![AI Layout dashboard](docs/screenshots/03-dashboard.png)
 
-前端环境变量参考 `.env.example`：
+### Creation Flow
 
-```env
-VITE_API_BASE_URL=http://localhost:8000
-```
+![AI Layout creation mode selection](docs/screenshots/04-create-mode.png)
 
-## Backend
+![AI Layout concept input](docs/screenshots/05-create-concept.png)
+
+### Templates, Usage, and Pricing
+
+![AI Layout template library](docs/screenshots/06-template-library.png)
+
+![AI Layout usage statistics](docs/screenshots/07-usage-statistics.png)
+
+![AI Layout pricing](docs/screenshots/08-pricing.png)
+
+## Stack
+
+- Frontend: React, Vite, TypeScript, Tailwind CSS, lucide-react, React Router
+- Backend: FastAPI, Pydantic, httpx
+- AI backend: DeerFlow Gateway with automatic mock fallback
+
+## Start Backend
 
 ```bash
 cd backend
@@ -57,56 +46,103 @@ pip install -r requirements.txt
 python -m uvicorn main:app --host 127.0.0.1 --port 8000
 ```
 
-默认业务后端地址：
-
-```txt
-http://localhost:8000
-```
-
-健康检查：
+Health check:
 
 ```txt
 http://localhost:8000/api/health
 ```
 
-后端环境变量参考 `backend/.env.example`。
+## Start Frontend
+
+```bash
+npm install
+npm run dev
+```
+
+Frontend URL:
+
+```txt
+http://localhost:5173
+```
+
+## Docker Deployment
+
+Recommended for server deployment:
+
+```bash
+cp .env.docker.example .env
+docker compose up -d --build
+```
+
+Default public URL:
+
+```txt
+http://localhost:8080
+```
+
+The frontend container is an Nginx server. It serves the built React app and proxies these paths to the backend container:
+
+```txt
+/api
+/uploads
+/generated
+```
+
+Useful commands:
+
+```bash
+docker compose ps
+docker compose logs -f backend
+docker compose logs -f frontend
+docker compose down
+```
 
 ## DeerFlow
 
-业务后端默认连接本地 DeerFlow Gateway：
-
-```txt
-http://localhost:2026
-```
-
-需要确保 DeerFlow Gateway 使用的 `DEER_FLOW_INTERNAL_AUTH_TOKEN` 与业务后端一致。
-
-## Image Generation
-
-图像生成默认模型：
-
-```txt
-Tongyi-MAI/Z-Image-Turbo
-```
-
-后端会从环境变量读取图像生成 API Key：
+Backend environment variables live in `backend/.env.example`:
 
 ```env
-IMAGE_GENERATION_API_KEY=
-SILICONFLOW_API_KEY=
-OPENAI_API_KEY=
+DEERFLOW_ENABLED=true
+DEERFLOW_BASE_URL=http://localhost:2026
+DEERFLOW_ASSISTANT_ID=ai-layout
+DEERFLOW_TIMEOUT_SECONDS=60
+DEER_FLOW_INTERNAL_AUTH_TOKEN=
 ```
 
-如果模型接口失败，后端会自动回退到本地 mock SVG，保证页面不会崩溃。
+If DeerFlow is offline or returns an unexpected shape, the backend returns mock analysis, mock layout spreads, and mock export files so the product flow remains usable.
 
-## API
+For Docker, use `.env.docker.example`. If DeerFlow runs on the same server host outside this compose stack, keep:
 
-业务后端提供：
-
-```txt
-GET  /api/health
-POST /api/upload
-POST /api/tasks
-GET  /api/tasks/{task_id}
-GET  /api/tasks/{task_id}/result
+```env
+DEERFLOW_BASE_URL=http://host.docker.internal:2026
 ```
+
+If DeerFlow runs as another service in the same Docker network, set the service URL, for example:
+
+```env
+DEERFLOW_BASE_URL=http://deerflow:2026
+```
+
+## Documentation
+
+- Product documentation: `PRODUCT_DOCUMENTATION.md`
+- Design page map: `../ai-layout-pages/frontend-page-map.md`
+- Extracted design screens: `../ai-layout-pages/screens/`
+
+## Main Routes
+
+- `/`
+- `/onboarding/concept`
+- `/onboarding/style`
+- `/onboarding/export`
+- `/app/projects`
+- `/app/create/mode`
+- `/app/create/concept`
+- `/app/create/analysis`
+- `/app/create/style`
+- `/app/create/fonts`
+- `/app/create/preview`
+- `/app/templates`
+- `/app/exports`
+- `/app/usage`
+- `/pricing?cycle=monthly`
