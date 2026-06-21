@@ -529,7 +529,7 @@ function AuthModal({
 
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/55">
-      <form className="w-[420px] border border-neutral-200 bg-white p-8 shadow-page" onSubmit={submit}>
+      <form className="w-[420px] max-w-[calc(100vw-2rem)] border border-neutral-200 bg-white p-8 shadow-page" onSubmit={submit}>
         <div className="flex items-start justify-between">
           <div>
             <p className="font-serif text-xl italic">AiLayout</p>
@@ -654,8 +654,42 @@ function AppShell() {
   ];
 
   return (
-    <div className="min-h-screen bg-page text-neutral-950">
-      <aside className="fixed inset-y-0 left-0 z-20 w-72 border-r border-neutral-200 bg-white">
+    <div className="app-shell min-h-screen bg-page text-neutral-950">
+      <header className="app-mobile-header">
+        <div className="flex items-center justify-between gap-4">
+          <Link className="font-serif text-2xl italic" to="/app/projects">
+            AiLayout
+          </Link>
+          <button
+            className="icon-button"
+            onClick={() => {
+              setUser(null);
+              navigate("/");
+            }}
+            type="button"
+          >
+            <LogOut className="h-4 w-4" />
+          </button>
+        </div>
+        <div className="mt-3 flex items-center justify-between gap-3 text-xs text-neutral-500">
+          <span>{user?.plan === "free" ? "BASIC" : "PRO"}</span>
+          <span className="border border-neutral-200 px-2 py-1">{healthLabel}</span>
+        </div>
+        <nav className="mt-3 flex gap-2 overflow-x-auto pb-1">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = location.pathname.startsWith(item.to);
+            return (
+              <Link className={cx("mobile-nav-link", active && "mobile-nav-link-active")} key={item.to} to={item.to}>
+                <Icon className="h-4 w-4 shrink-0" />
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+      </header>
+
+      <aside className="desktop-sidebar fixed inset-y-0 left-0 z-20 w-72 border-r border-neutral-200 bg-white">
         <div className="border-b border-neutral-200 p-8">
           <Link className="font-serif text-2xl italic" to="/app/projects">
             AiLayout
@@ -699,7 +733,7 @@ function AppShell() {
         </div>
       </aside>
 
-      <div className="ml-72 min-h-screen">
+      <div className="app-content ml-72 min-h-screen">
         <Routes>
           <Route index element={<Navigate to="projects" replace />} />
           <Route path="projects" element={<DashboardPage />} />
@@ -731,7 +765,7 @@ function PageHeader({
   action?: ReactNode;
 }) {
   return (
-    <header className="flex h-36 items-center justify-between border-b border-neutral-200 bg-white px-10">
+    <header className="page-header flex h-36 items-center justify-between border-b border-neutral-200 bg-white px-10">
       <div>
         <p className="eyebrow text-red-700">{eyebrow}</p>
         <h1 className="mt-2 text-4xl font-bold">{title}</h1>
@@ -801,8 +835,8 @@ function DashboardPage() {
               查看全部 →
             </button>
           </div>
-          <div className="border border-neutral-200 bg-white">
-            <table className="w-full border-collapse text-left text-sm">
+          <div className="overflow-x-auto border border-neutral-200 bg-white">
+            <table className="min-w-[760px] w-full border-collapse text-left text-sm">
               <thead className="bg-neutral-50 text-neutral-400">
                 <tr>
                   <th className="table-cell">项目名称</th>
@@ -871,8 +905,8 @@ function WizardShell({
   children: ReactNode;
 }) {
   return (
-    <main className="min-h-screen bg-white">
-      <header className="flex h-20 items-center justify-between border-b border-neutral-200 px-10">
+    <main className="wizard-shell min-h-screen bg-white">
+      <header className="wizard-header flex h-20 items-center justify-between border-b border-neutral-200 px-10">
         <Link className="font-serif text-2xl italic" to="/app/projects">
           AiLayout
         </Link>
@@ -1294,8 +1328,8 @@ function LayoutPreviewPage() {
     <WizardShell label="实验性不对称网格" step="STEP 04 — PREVIEW & EXPORT">
       <section className="grid min-h-[calc(100vh-80px)] grid-cols-[1fr_360px]">
         <div className="bg-neutral-100 p-12">
-          <div className="mb-6 flex items-center justify-between">
-            <div className="flex gap-2">
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap gap-2">
               {layout.spreads.map((spread) => (
                 <button
                   className={cx(
@@ -1312,7 +1346,7 @@ function LayoutPreviewPage() {
                 </button>
               ))}
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <button className="icon-button" type="button">
                 <Search className="h-4 w-4" />
               </button>
@@ -1370,14 +1404,14 @@ function LayoutPreviewPage() {
 
 function MagazineSpread({ spread }: { spread: { index: number; title: string; notes: string; preview_url?: string } }) {
   return (
-    <div className="mx-auto max-w-4xl border border-neutral-200 bg-white p-10 shadow-page">
+    <div className="magazine-spread mx-auto max-w-4xl border border-neutral-200 bg-white p-10 shadow-page">
       {spread.preview_url ? (
         <img alt={spread.title} className="h-[520px] w-full object-contain" src={resolveApiAssetUrl(spread.preview_url)} />
       ) : (
-        <div className="grid h-[520px] grid-cols-[1.25fr_0.75fr] gap-4">
-          <div className="bg-neutral-900" />
-          <div className="grid gap-4">
-            <div className="grid grid-cols-2 gap-4">
+        <div className="magazine-spread-grid grid h-[520px] grid-cols-[1.25fr_0.75fr] gap-4">
+          <div className="magazine-spread-hero bg-neutral-900" />
+          <div className="magazine-spread-side grid gap-4">
+            <div className="magazine-spread-title-grid grid grid-cols-2 gap-4">
               <div className="bg-neutral-800" />
               <div className="border border-neutral-200 p-5">
                 <p className="font-serif text-2xl">{spread.title}</p>
@@ -1385,13 +1419,13 @@ function MagazineSpread({ spread }: { spread: { index: number; title: string; no
                 <p className="text-xs leading-6 text-neutral-500">{spread.notes}</p>
               </div>
             </div>
-            <div className="grid grid-cols-4 gap-2">
+            <div className="magazine-spread-swatches grid grid-cols-4 gap-2">
               <span className="bg-stone-200" />
               <span className="bg-neutral-300" />
               <span className="bg-neutral-700" />
               <span className="bg-black" />
             </div>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="magazine-spread-frames grid grid-cols-3 gap-3">
               <span className="border border-neutral-200" />
               <span className="border border-neutral-200" />
               <span className="border border-neutral-200" />
@@ -1519,7 +1553,7 @@ function TemplateLibraryPage() {
         <p className="mb-8 max-w-2xl text-neutral-500">
           精选专业排版模板，覆盖作品集、Lookbook、时装周展示等场景。选择模板后可自定义概念与字体。
         </p>
-        <div className="mb-10 flex">
+        <div className="mb-10 flex overflow-x-auto pb-1">
           {categories.map((item) => (
             <button
               className={cx(
@@ -1588,7 +1622,7 @@ function TemplateDetailDrawer({
 }) {
   return (
     <div className="fixed inset-0 z-30 bg-black/60">
-      <aside className="absolute bottom-0 right-0 top-0 w-[420px] bg-white shadow-page">
+      <aside className="template-detail-panel absolute bottom-0 right-0 top-0 w-[420px] bg-white shadow-page">
         <div className="flex h-20 items-center justify-between border-b border-neutral-200 px-8">
           <p className="font-serif text-xl italic">AiLayout</p>
           <button className="icon-button" onClick={onClose} type="button">
@@ -1642,8 +1676,8 @@ function ExportRecordsPage() {
           <Metric value="1" label="过期文件" />
           <Metric value="105.1" label="总文件 MB" />
         </div>
-        <div className="mt-10 border border-neutral-200 bg-white">
-          <table className="w-full border-collapse text-left text-sm">
+        <div className="mt-10 overflow-x-auto border border-neutral-200 bg-white">
+          <table className="min-w-[760px] w-full border-collapse text-left text-sm">
             <thead className="bg-neutral-50 text-neutral-400">
               <tr>
                 <th className="table-cell">项目名称</th>

@@ -38,6 +38,17 @@ The screenshots below are captured from the running Docker deployment at `http:/
 - Backend: FastAPI, Pydantic, httpx
 - AI backend: DeerFlow Gateway with automatic mock fallback
 
+## Responsive Layout
+
+The web workspace supports desktop, tablet, and mobile layouts:
+
+- Desktop keeps the fixed workspace sidebar and multi-column editorial layout.
+- Tablet and mobile switch to a sticky horizontal workspace navigation.
+- Project and export tables remain readable through scoped horizontal scrolling.
+- Creation, template, pricing, drawer, and spread-preview layouts collapse for smaller screens.
+
+The main routes have been checked at `390x844`, `768x1024`, and `1366x900` without root-page horizontal overflow.
+
 ## Start Backend
 
 ```bash
@@ -128,6 +139,13 @@ DEERFLOW_BASE_URL=http://deerflow:2026
 - Product documentation: `PRODUCT_DOCUMENTATION.md`
 - Design page map: `../ai-layout-pages/frontend-page-map.md`
 - Extracted design screens: `../ai-layout-pages/screens/`
+
+## Mobile Apps
+
+- Android: [ai-layout-android](https://github.com/berlin6699/ai-layout-android)
+- iOS: [ai-layout-ios](https://github.com/berlin6699/ai-layout-ios)
+
+Both mobile clients are standalone Expo + React Native projects. They share the server API contract but do not embed this web application.
 
 ## Main Routes
 
