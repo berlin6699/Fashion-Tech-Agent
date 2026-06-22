@@ -118,6 +118,25 @@ class FontSuggestion(BaseModel):
     tone: str = "推荐"
 
 
+class CreativeDirection(BaseModel):
+    collection_title: str = "Untitled Collection"
+    concept_summary: str = ""
+    audience: str = "Fashion portfolio audience"
+    palette: list[str] = Field(default_factory=list)
+    materials: list[str] = Field(default_factory=list)
+    silhouette_family: str = ""
+    signature_details: list[str] = Field(default_factory=list)
+    image_language: str = ""
+    continuity_key: str = ""
+
+
+class WorkflowStagePlan(BaseModel):
+    stage_id: str
+    title: str
+    objective: str
+    reference_ids: list[str] = Field(default_factory=list)
+
+
 class AiAnalysisResult(BaseModel):
     analysis_id: str
     keywords: list[str]
@@ -126,6 +145,8 @@ class AiAnalysisResult(BaseModel):
     narrative: str
     layout_suggestions: list[LayoutSuggestion]
     font_suggestions: list[FontSuggestion]
+    creative_direction: CreativeDirection = Field(default_factory=CreativeDirection)
+    stage_plan: list[WorkflowStagePlan] = Field(default_factory=list)
     raw_deerflow_response: dict | str | None = None
 
 
@@ -137,9 +158,14 @@ class GenerateLayoutRequest(BaseModel):
 
 class LayoutSpread(BaseModel):
     index: int
+    stage_id: str = ""
     title: str
     preview_url: str
     notes: str
+    prompt: str = ""
+    negative_prompt: str = ""
+    reference_ids: list[str] = Field(default_factory=list)
+    output_type: str = "portfolio_spread"
 
 
 class LayoutResult(BaseModel):

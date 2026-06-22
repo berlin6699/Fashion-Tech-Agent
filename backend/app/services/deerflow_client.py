@@ -1,7 +1,10 @@
+import json
 import logging
 from pathlib import Path
 import secrets
+import tempfile
 from uuid import uuid4
+import zipfile
 
 import httpx
 
@@ -59,6 +62,138 @@ class DeerFlowClient:
                     return True
 
         return False
+
+    async def get_skill(self, skill_name: str) -> dict | None:
+        endpoint = f"/api/skills/{skill_name}"
+        timeout = httpx.Timeout(10.0, connect=5.0)
+        async with httpx.AsyncClient(
+            base_url=self.base_url,
+            timeout=timeout,
+            headers=self._headers(),
+            trust_env=False,
+        ) as client:
+            response = await client.get(endpoint)
+        if response.status_code == 404:
+            return None
+        return self._read_json_response(response, "DeerFlow skill lookup failed")
+
+    async def _enable_skill(self, skill_name: str) -> dict:
+        endpoint = f"/api/skills/{skill_name}"
+        timeout = httpx.Timeout(15.0, connect=5.0)
+        async with httpx.AsyncClient(
+            base_url=self.base_url,
+            timeout=timeout,
+            headers=self._headers(include_csrf=True),
+            cookies=self._cookies(include_csrf=True),
+            trust_env=False,
+        ) as client:
+            response = await client.put(endpoint, json={"enabled": True})
+        return self._read_json_response(response, "DeerFlow skill enable failed")
+
+    async def _update_custom_skill_markdown(self, skill_name: str, content: str) -> None:
+        endpoint = f"/api/skills/custom/{skill_name}"
+        timeout = httpx.Timeout(30.0, connect=5.0)
+        async with httpx.AsyncClient(
+            base_url=self.base_url,
+            timeout=timeout,
+            headers=self._headers(include_csrf=True),
+            cookies=self._cookies(include_csrf=True),
+            trust_env=False,
+        ) as client:
+            current = await client.get(endpoint)
+            if current.status_code == 404:
+                return
+            current_payload = self._read_json_response(current, "DeerFlow custom skill lookup failed")
+            if current_payload.get("content") == content:
+                return
+            response = await client.put(endpoint, json={"content": content})
+        self._read_json_response(response, "DeerFlow custom skill update failed")
+
+    @staticmethod
+    def _build_skill_archive(skill_dir: Path) -> Path:
+        if not (skill_dir / "SKILL.md").exists():
+            raise DeerFlowError(f"Skill is missing SKILL.md: {skill_dir}")
+
+        archive_file = tempfile.NamedTemporaryFile(
+            prefix=f"{skill_dir.name}-",
+            suffix=".skill",
+            delete=False,
+        )
+        archive_path = Path(archive_file.name)
+        archive_file.close()
+
+        ignored_parts = {"__pycache__", ".DS_Store"}
+        with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            for path in sorted(skill_dir.rglob("*")):
+                if not path.is_file() or any(part in ignored_parts for part in path.parts):
+                    continue
+                if path.suffix == ".pyc":
+                    continue
+                relative_path = path.relative_to(skill_dir)
+                archive.write(path, arcname=str(Path(skill_dir.name) / relative_path))
+        return archive_path
+
+    async def _install_skill(self, skill_dir: Path) -> dict:
+        archive_path = self._build_skill_archive(skill_dir)
+        try:
+            thread_id = await self.create_thread_id()
+            await self.create_thread(thread_id)
+            upload = await self.upload_file_to_thread(
+                thread_id=thread_id,
+                file_path=archive_path,
+                content_type="application/zip",
+            )
+            files = upload.get("files")
+            if not isinstance(files, list) or not files or not isinstance(files[0], dict):
+                raise DeerFlowError("DeerFlow skill upload did not return a file path")
+            virtual_path = files[0].get("virtual_path")
+            if not isinstance(virtual_path, str) or not virtual_path:
+                raise DeerFlowError("DeerFlow skill upload virtual path is missing")
+
+            endpoint = "/api/skills/install"
+            timeout = httpx.Timeout(self.timeout_seconds, connect=10.0)
+            async with httpx.AsyncClient(
+                base_url=self.base_url,
+                timeout=timeout,
+                headers=self._headers(include_csrf=True),
+                cookies=self._cookies(include_csrf=True),
+                trust_env=False,
+            ) as client:
+                response = await client.post(
+                    endpoint,
+                    json={"thread_id": thread_id, "path": virtual_path},
+                )
+            if response.status_code == 409:
+                return {"success": True, "skill_name": skill_dir.name, "message": "already installed"}
+            return self._read_json_response(response, "DeerFlow skill installation failed")
+        finally:
+            archive_path.unlink(missing_ok=True)
+
+    async def ensure_custom_skill(self, skill_dir: Path) -> dict:
+        skill_dir = skill_dir.resolve()
+        skill_name = skill_dir.name
+        skill = await self.get_skill(skill_name)
+        installed = False
+        if skill is None:
+            await self._install_skill(skill_dir)
+            installed = True
+            skill = await self.get_skill(skill_name)
+            if skill is None:
+                raise DeerFlowError(f"DeerFlow did not discover installed skill: {skill_name}")
+        elif skill.get("category") == "custom":
+            content = (skill_dir / "SKILL.md").read_text(encoding="utf-8")
+            await self._update_custom_skill_markdown(skill_name, content)
+
+        enabled = bool(skill.get("enabled"))
+        if not enabled:
+            skill = await self._enable_skill(skill_name)
+            enabled = bool(skill.get("enabled"))
+
+        return {
+            "name": skill_name,
+            "installed": installed,
+            "enabled": enabled,
+        }
 
     async def create_thread_id(self) -> str:
         return str(uuid4())
@@ -181,7 +316,9 @@ class DeerFlowClient:
         thread_id = await self.create_thread_id()
         prompt = f"""
 你是 AI Layout 的服装作品集排版智能体。
-请根据用户的设计概念、排版模式和模板信息，输出结构化 JSON。
+必须使用已安装的 fashion-portfolio-workflow skill。
+Operation: concept_analysis
+请根据用户的设计概念、排版模式和模板信息，按照该 skill 的 concept_analysis contract 输出结构化 JSON。
 
 要求：
 - 必须只返回 JSON，不要返回 Markdown。
@@ -217,9 +354,12 @@ font_suggestions 每项包含 id、name、title_font、body_font、title_size、
 
     async def generate_layout(self, payload: dict) -> dict:
         thread_id = await self.create_thread_id()
+        payload_json = json.dumps(payload, ensure_ascii=False, indent=2)
         prompt = f"""
 你是 AI Layout 的服装作品集版式生成智能体。
-请根据以下项目配置生成可供前端预览的结构化 JSON。
+必须使用已安装的 fashion-portfolio-workflow skill。
+Operation: layout_generation
+请根据以下项目配置生成可供前端预览的八阶段结构化 JSON。
 
 要求：
 - 必须只返回 JSON，不要返回 Markdown。
@@ -230,11 +370,12 @@ font_suggestions 每项包含 id、name、title_font、body_font、title_size、
   - spreads
   - project_info
 
-spreads 每项包含 index、title、preview_url、notes。
-如果无法生成真实 preview_url，请返回空字符串。
+spreads 必须严格包含 skill 定义的八个阶段。
+spreads 每项包含 index、stage_id、title、preview_url、notes、prompt、negative_prompt、reference_ids、output_type。
+preview_url 必须返回空字符串，由后端图像服务填充。
 
 项目配置：
-{payload}
+{payload_json}
 """.strip()
 
         try:

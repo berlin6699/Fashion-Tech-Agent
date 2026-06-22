@@ -21,6 +21,7 @@ router.include_router(usage.router)
 @router.get("/health", response_model=HealthResponse)
 async def health_check() -> HealthResponse:
     connected = False
+    skill_ready = False
 
     if settings.deerflow_enabled:
         try:
@@ -31,6 +32,9 @@ async def health_check() -> HealthResponse:
                 internal_auth_token=settings.deerflow_internal_auth_token,
             )
             connected = await client.health_check()
+            if connected:
+                skill = await client.get_skill(settings.fashion_workflow_skill_name)
+                skill_ready = bool(skill and skill.get("enabled"))
         except Exception as exc:
             logger.warning("DeerFlow health check failed: %s", exc)
 
@@ -40,5 +44,7 @@ async def health_check() -> HealthResponse:
             "enabled": settings.deerflow_enabled,
             "base_url": settings.deerflow_base_url,
             "connected": connected,
+            "skill_name": settings.fashion_workflow_skill_name,
+            "skill_ready": skill_ready,
         },
     )

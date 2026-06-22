@@ -22,8 +22,16 @@ def _parse_int(value: str | None, default: int) -> int:
 
 
 BASE_DIR = Path(__file__).resolve().parents[2]
-WORKSPACE_DIR = BASE_DIR.parent.parent
+PROJECT_DIR = BASE_DIR.parent
+WORKSPACE_DIR = PROJECT_DIR.parent
 DEERFLOW_ENV_PATH = WORKSPACE_DIR / "deer-flow" / ".env"
+DEFAULT_SKILLS_ROOT = (
+    BASE_DIR / "skills"
+    if (BASE_DIR / "skills").exists()
+    else PROJECT_DIR / "skills"
+    if (PROJECT_DIR / "skills").exists()
+    else WORKSPACE_DIR / "skills"
+)
 
 
 def _load_env_file(path: Path) -> None:
@@ -46,6 +54,17 @@ DEERFLOW_ASSISTANT_ID = os.getenv("DEERFLOW_ASSISTANT_ID", "ai-layout")
 DEERFLOW_TIMEOUT_SECONDS = _parse_int(os.getenv("DEERFLOW_TIMEOUT_SECONDS"), 300)
 DEERFLOW_ENABLED = _parse_bool(os.getenv("DEERFLOW_ENABLED"), True)
 DEERFLOW_INTERNAL_AUTH_TOKEN = os.getenv("DEER_FLOW_INTERNAL_AUTH_TOKEN", "")
+DEERFLOW_SKILL_SYNC_ENABLED = _parse_bool(os.getenv("DEERFLOW_SKILL_SYNC_ENABLED"), True)
+FASHION_WORKFLOW_SKILL_NAME = os.getenv(
+    "FASHION_WORKFLOW_SKILL_NAME",
+    "fashion-portfolio-workflow",
+)
+FASHION_WORKFLOW_SKILL_DIR = Path(
+    os.getenv(
+        "FASHION_WORKFLOW_SKILL_DIR",
+        str(DEFAULT_SKILLS_ROOT / "custom" / FASHION_WORKFLOW_SKILL_NAME),
+    )
+).expanduser()
 IMAGE_GENERATION_ENABLED = _parse_bool(os.getenv("IMAGE_GENERATION_ENABLED"), True)
 IMAGE_GENERATION_BASE_URL = os.getenv(
     "IMAGE_GENERATION_BASE_URL",
@@ -77,6 +96,9 @@ class Settings:
     deerflow_timeout_seconds: int = DEERFLOW_TIMEOUT_SECONDS
     deerflow_enabled: bool = DEERFLOW_ENABLED
     deerflow_internal_auth_token: str = DEERFLOW_INTERNAL_AUTH_TOKEN
+    deerflow_skill_sync_enabled: bool = DEERFLOW_SKILL_SYNC_ENABLED
+    fashion_workflow_skill_name: str = FASHION_WORKFLOW_SKILL_NAME
+    fashion_workflow_skill_dir: Path = FASHION_WORKFLOW_SKILL_DIR
     image_generation_enabled: bool = IMAGE_GENERATION_ENABLED
     image_generation_base_url: str = IMAGE_GENERATION_BASE_URL
     image_generation_api_key: str = IMAGE_GENERATION_API_KEY

@@ -146,28 +146,66 @@ const fallbackLayout: LayoutResult = {
   spreads: [
     {
       index: 1,
-      title: "Look 01",
+      stage_id: "cover",
+      title: "封面 / Cover",
       preview_url: "",
-      notes: "Hero shot, material swatches, silhouette sketches.",
+      notes: "用单一英雄视觉与克制标题建立系列身份。",
     },
     {
       index: 2,
-      title: "Look 02",
+      stage_id: "inspiration",
+      title: "灵感研究 / Inspiration",
       preview_url: "",
-      notes: "Front and back styling, construction details.",
+      notes: "展示可追溯的研究来源、图像序列与设计关联。",
     },
     {
       index: 3,
-      title: "Look 03",
+      stage_id: "concept-moodboard",
+      title: "概念情绪板 / Concept Moodboard",
       preview_url: "",
-      notes: "Editorial balance with process fragments.",
+      notes: "将研究压缩为色彩、情绪、材质隐喻与视觉命题。",
+    },
+    {
+      index: 4,
+      stage_id: "silhouette-sketch",
+      title: "廓形与草图实验 / Silhouette & Sketch",
+      preview_url: "",
+      notes: "展示廓形矩阵、比例实验、草图家族与筛选逻辑。",
+    },
+    {
+      index: 5,
+      stage_id: "fabric-experiment",
+      title: "面料实验 / Fabric Experiment",
+      preview_url: "",
+      notes: "呈现样布、微距肌理、改造实验和材料结论。",
+    },
+    {
+      index: 6,
+      stage_id: "fitting-render",
+      title: "试衣与效果图 / Fitting & Render",
+      preview_url: "",
+      notes: "并置试衣证据、结构修正、款式图和最终效果图。",
+    },
+    {
+      index: 7,
+      stage_id: "lineup",
+      title: "系列款式图 / Collection Lineup",
+      preview_url: "",
+      notes: "以一致比例展示系列节奏、色彩推进和造型差异。",
+    },
+    {
+      index: 8,
+      stage_id: "editorial",
+      title: "时装大片 / Editorial",
+      preview_url: "",
+      notes: "用摄影、场景、光线与姿态完成系列叙事。",
     },
   ],
   project_info: {
     mode: "Moodboard",
     style: "实验性不对称网格",
     fonts: "Libre Bodoni + Archivo",
-    size: "A4 (210 x 297mm)",
+    size: "A4 landscape",
   },
 };
 
@@ -1312,7 +1350,7 @@ function LayoutPreviewPage() {
         status: "ready",
         file_url: "#",
         file_size: "4.2 MB",
-        spread_count: 3,
+        spread_count: layout.spreads.length,
         created_at: new Date().toISOString(),
         expires_at: new Date(Date.now() + 30 * 86400 * 1000).toISOString(),
       };
@@ -1405,6 +1443,13 @@ function LayoutPreviewPage() {
 function MagazineSpread({ spread }: { spread: { index: number; title: string; notes: string; preview_url?: string } }) {
   return (
     <div className="magazine-spread mx-auto max-w-4xl border border-neutral-200 bg-white p-10 shadow-page">
+      <div className="mb-5 flex items-end justify-between gap-6 border-b border-neutral-200 pb-4">
+        <div>
+          <p className="eyebrow text-red-700">WORKFLOW STAGE {String(spread.index).padStart(2, "0")}</p>
+          <h2 className="mt-2 font-serif text-2xl">{spread.title}</h2>
+        </div>
+        <p className="max-w-md text-right text-xs leading-6 text-neutral-500">{spread.notes}</p>
+      </div>
       {spread.preview_url ? (
         <img alt={spread.title} className="h-[520px] w-full object-contain" src={resolveApiAssetUrl(spread.preview_url)} />
       ) : (

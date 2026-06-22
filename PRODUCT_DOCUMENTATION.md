@@ -26,6 +26,7 @@ AI Layout 是一个面向服装设计师、艺术作品集创作者和品牌工�
 - 风格确认：在推荐排版方案中选择最终方向。
 - 字体搭配：选择字体组合并实时预览文字排版。
 - 版式生成：生成多页 Spread 预览。
+- 八阶段设计叙事：封面、灵感、概念情绪板、廓形草图、面料实验、试衣效果图、系列款式图、时装大片。
 - 文件导出：选择 `IDML`、`PSD`、`PPTX`、`PDF` 格式并生成下载文件。
 - 模板库：从作品集、Lookbook、时装周、毕业设计、品牌手册等模板开始创作。
 - 数据统计：查看项目数、导出数、AI 调用次数、配额使用情况。
@@ -160,7 +161,7 @@ POST /api/projects/{project_id}/generate-layout
 DeerFlowClient.generate_layout(payload)
 ```
 
-fallback 时生成 3 张 mock Spread SVG，并返回可预览 URL。
+fallback 时生成 8 张与工作流阶段对应的 mock Spread SVG，并返回可预览 URL。
 
 ### 模板库
 
@@ -203,16 +204,18 @@ DEERFLOW_ENABLED=true
 DEERFLOW_BASE_URL=http://localhost:2026
 DEERFLOW_ASSISTANT_ID=ai-layout
 DEERFLOW_TIMEOUT_SECONDS=60
+DEERFLOW_SKILL_SYNC_ENABLED=true
+FASHION_WORKFLOW_SKILL_NAME=fashion-portfolio-workflow
 DEER_FLOW_INTERNAL_AUTH_TOKEN=
 ```
 
-后端启动后，`GET /api/health` 会检查 DeerFlow 连通性。连通时，AI 分析和版式生成会调用 DeerFlow；不连通时不影响产品演示，会自动 fallback。
+`fashion-portfolio-workflow` 随仓库存放在 `skills/custom/`。首次 AI 请求前，后端会自动打包、上传、安装并启用该 skill；`GET /api/health` 同时返回 DeerFlow 连通状态与 skill 是否 ready。连通时，AI 分析生成 continuity ledger 和八阶段计划，版式生成再据此返回八组 prompt；不连通时仍保持同一八阶段数据契约并自动 fallback。
 
 DeerFlow prompt 目标：
 
 - 分析用户设计概念。
-- 输出结构化 JSON。
-- 生成版式计划、字体建议和 Spread 信息。
+- 输出包含创意方向、连续性约束和参考图 ID 的结构化 JSON。
+- 生成严格有序的八阶段版式计划、字体建议和图像生成 prompt。
 
 ## 9. 启动方式
 
@@ -292,7 +295,11 @@ DEERFLOW_ENABLED=true
 DEERFLOW_BASE_URL=http://host.docker.internal:2026
 DEERFLOW_ASSISTANT_ID=ai-layout
 DEERFLOW_TIMEOUT_SECONDS=60
+DEERFLOW_SKILL_SYNC_ENABLED=true
+FASHION_WORKFLOW_SKILL_NAME=fashion-portfolio-workflow
 DEER_FLOW_INTERNAL_AUTH_TOKEN=
+IMAGE_GENERATION_ENABLED=true
+IMAGE_GENERATION_API_KEY=
 ```
 
 说明：
@@ -306,7 +313,7 @@ DEER_FLOW_INTERNAL_AUTH_TOKEN=
 
 - 用户、项目、模板、导出记录均为内存数据，重启后新建数据会丢失。
 - 导出文件是 mock 文本文件，不是真实可编辑 IDML/PSD/PPTX/PDF。
-- 版式预览为 mock SVG，不是真实排版引擎输出。
+- 未配置图像模型 API key 时，八阶段预览使用阶段化 mock SVG；配置后会逐阶段调用图像模型。
 - 支付、团队协作、品牌字体上传还未接入真实服务。
 - DeerFlow 返回结构未知时会自动回退到 mock，后续可以根据真实 DeerFlow API 调整解析逻辑。
 

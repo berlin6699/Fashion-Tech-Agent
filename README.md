@@ -1,6 +1,6 @@
 # AI Layout
 
-AI Layout is a full-stack demo for an AI-powered editorial layout product. It turns fashion design concepts into portfolio layout directions, font pairings, spread previews, and mock export files.
+AI Layout is a full-stack demo for an AI-powered editorial layout product. It turns fashion design concepts into a coherent eight-stage portfolio: cover, inspiration, concept moodboard, silhouette development, fabric experiments, fitting/render development, collection lineup, and editorial imagery.
 
 ## Product Preview
 
@@ -37,6 +37,8 @@ The screenshots below are captured from the running Docker deployment at `http:/
 - Frontend: React, Vite, TypeScript, Tailwind CSS, lucide-react, React Router
 - Backend: FastAPI, Pydantic, httpx
 - AI backend: DeerFlow Gateway with automatic mock fallback
+- Workflow skill: repo-versioned `fashion-portfolio-workflow` with 48 curated visual references
+- Image backend: configurable OpenAI-compatible/SiliconFlow image generation endpoint
 
 ## Responsive Layout
 
@@ -117,10 +119,24 @@ DEERFLOW_ENABLED=true
 DEERFLOW_BASE_URL=http://localhost:2026
 DEERFLOW_ASSISTANT_ID=ai-layout
 DEERFLOW_TIMEOUT_SECONDS=60
+DEERFLOW_SKILL_SYNC_ENABLED=true
+FASHION_WORKFLOW_SKILL_NAME=fashion-portfolio-workflow
 DEER_FLOW_INTERNAL_AUTH_TOKEN=
 ```
 
-If DeerFlow is offline or returns an unexpected shape, the backend returns mock analysis, mock layout spreads, and mock export files so the product flow remains usable.
+The custom skill lives at `skills/custom/fashion-portfolio-workflow/`. Before the first AI request, the backend packages it as a `.skill` archive, uploads it to DeerFlow, installs it when missing, and enables it. `GET /api/health` reports both DeerFlow connectivity and skill readiness.
+
+The analysis call creates a continuity ledger and eight-stage plan. The layout call receives that full analysis and returns eight stage-specific image prompts. The backend materializes each prompt through the configured image service. If DeerFlow or image generation is unavailable, the same eight-stage contract remains usable through structured mock results and stage-specific SVG previews.
+
+Image generation variables:
+
+```env
+IMAGE_GENERATION_ENABLED=true
+IMAGE_GENERATION_BASE_URL=https://api.siliconflow.cn/v1
+IMAGE_GENERATION_API_KEY=
+IMAGE_GENERATION_MODEL=Tongyi-MAI/Z-Image-Turbo
+IMAGE_GENERATION_IMAGE_SIZE=1024x1024
+```
 
 For Docker, use `.env.docker.example`. If DeerFlow runs on the same server host outside this compose stack, keep:
 

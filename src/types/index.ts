@@ -23,6 +23,8 @@ export interface HealthResponse {
     enabled: boolean;
     connected: boolean;
     base_url: string;
+    skill_name?: string;
+    skill_ready?: boolean;
   };
 }
 
@@ -56,6 +58,25 @@ export interface FontSuggestion {
   tone: string;
 }
 
+export interface CreativeDirection {
+  collection_title: string;
+  concept_summary: string;
+  audience: string;
+  palette: string[];
+  materials: string[];
+  silhouette_family: string;
+  signature_details: string[];
+  image_language: string;
+  continuity_key: string;
+}
+
+export interface WorkflowStagePlan {
+  stage_id: string;
+  title: string;
+  objective: string;
+  reference_ids: string[];
+}
+
 export interface AiAnalysisResult {
   analysis_id: string;
   keywords: string[];
@@ -64,13 +85,20 @@ export interface AiAnalysisResult {
   narrative: string;
   layout_suggestions: LayoutSuggestion[];
   font_suggestions: FontSuggestion[];
+  creative_direction?: CreativeDirection;
+  stage_plan?: WorkflowStagePlan[];
 }
 
 export interface LayoutSpread {
   index: number;
+  stage_id?: string;
   title: string;
   preview_url: string;
   notes: string;
+  prompt?: string;
+  negative_prompt?: string;
+  reference_ids?: string[];
+  output_type?: string;
 }
 
 export interface LayoutResult {
@@ -83,6 +111,8 @@ export interface LayoutResult {
     style: string;
     fonts: string;
     size: string;
+    palette?: string;
+    continuity_key?: string;
   };
 }
 

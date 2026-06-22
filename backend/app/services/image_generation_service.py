@@ -1,7 +1,9 @@
 import base64
+from html import escape
 import logging
 import mimetypes
 from pathlib import Path
+import textwrap
 from urllib.parse import urlparse
 
 import httpx
@@ -51,6 +53,45 @@ def _write_mock_technical_image(prompt: str, task_id: str | None = None) -> str:
     filename = f"{task_id or 'mock'}_front_back_hoodie.svg"
     output_path: Path = settings.generated_dir / filename
     output_path.write_text(_mock_hoodie_svg(prompt), encoding="utf-8")
+    return f"/generated/{output_path.name}"
+
+
+def _mock_portfolio_svg(stage_id: str, stage_title: str, prompt: str) -> str:
+    safe_stage_id = escape(stage_id.upper())
+    safe_title = escape(stage_title)
+    prompt_lines = textwrap.wrap(" ".join(prompt.split())[:300], width=95)[:3]
+    prompt_markup = "".join(
+        f'<text x="78" y="{642 + index * 18}" fill="#5f5b55" font-family="Arial" font-size="12">{escape(line)}</text>'
+        for index, line in enumerate(prompt_lines)
+    )
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 760">
+  <rect width="1200" height="760" fill="#f4f1ea"/>
+  <rect x="42" y="42" width="1116" height="676" fill="#fff" stroke="#d6d0c5"/>
+  <text x="78" y="94" fill="#9f2d20" font-family="Arial" font-size="15" font-weight="700">{safe_stage_id}</text>
+  <text x="78" y="145" fill="#171717" font-family="Georgia" font-size="42">{safe_title}</text>
+  <rect x="78" y="190" width="660" height="420" fill="#d7ddd8"/>
+  <path d="M130 540 C250 315 330 470 430 280 S620 210 695 525" fill="none" stroke="#60736a" stroke-width="12" opacity=".7"/>
+  <rect x="775" y="190" width="305" height="172" fill="#262a27"/>
+  <rect x="775" y="386" width="142" height="224" fill="#b5aaa0"/>
+  <rect x="938" y="386" width="142" height="224" fill="#8d5a4b"/>
+  {prompt_markup}
+  <text x="1080" y="684" text-anchor="end" fill="#99928a" font-family="Arial" font-size="12">AI LAYOUT PREVIEW</text>
+</svg>"""
+
+
+def _write_mock_portfolio_image(
+    prompt: str,
+    stage_id: str,
+    stage_title: str,
+    task_id: str | None = None,
+) -> str:
+    safe_stage = "".join(char if char.isalnum() or char in {"-", "_"} else "-" for char in stage_id)
+    filename = f"{task_id or 'mock'}_{safe_stage}.svg"
+    output_path: Path = settings.generated_dir / filename
+    output_path.write_text(
+        _mock_portfolio_svg(stage_id=stage_id, stage_title=stage_title, prompt=prompt),
+        encoding="utf-8",
+    )
     return f"/generated/{output_path.name}"
 
 
@@ -178,3 +219,35 @@ async def generate_technical_image(
     except ImageGenerationError as exc:
         logger.warning("Image generation fallback to mock SVG: %s", exc)
         return _write_mock_technical_image(prompt, task_id=task_id)
+
+
+async def generate_portfolio_image(
+    prompt: str,
+    negative_prompt: str,
+    stage_id: str,
+    stage_title: str,
+    task_id: str | None = None,
+) -> str:
+    if not settings.image_generation_enabled:
+        logger.warning("Image generation disabled; using portfolio mock SVG fallback")
+        return _write_mock_portfolio_image(
+            prompt=prompt,
+            stage_id=stage_id,
+            stage_title=stage_title,
+            task_id=task_id,
+        )
+
+    try:
+        return await _generate_image_with_siliconflow(
+            prompt=prompt,
+            negative_prompt=negative_prompt,
+            task_id=task_id,
+        )
+    except ImageGenerationError as exc:
+        logger.warning("Portfolio image generation fallback to mock SVG: %s", exc)
+        return _write_mock_portfolio_image(
+            prompt=prompt,
+            stage_id=stage_id,
+            stage_title=stage_title,
+            task_id=task_id,
+        )

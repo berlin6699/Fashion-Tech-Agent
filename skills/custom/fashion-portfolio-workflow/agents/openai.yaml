@@ -1,0 +1,4 @@
+interface:
+  display_name: "Fashion Portfolio Workflow"
+  short_description: "Generate coherent eight-stage fashion portfolios"
+  default_prompt: "Use $fashion-portfolio-workflow to turn a fashion concept into a coherent eight-stage portfolio workflow."

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import asyncio
 import json
+from json import JSONDecoder
 import logging
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -13,6 +15,7 @@ from app.models.schemas import (
     AuthResponse,
     CreateExportRequest,
     CreateProjectRequest,
+    CreativeDirection,
     ExportFormat,
     ExportRecord,
     ExportStatus,
@@ -30,8 +33,10 @@ from app.models.schemas import (
     UpdateProjectRequest,
     UsageSummary,
     User,
+    WorkflowStagePlan,
 )
 from app.services.deerflow_client import DeerFlowClient
+from app.services.image_generation_service import generate_portfolio_image
 
 
 logger = logging.getLogger(__name__)
@@ -54,6 +59,74 @@ PROJECTS: dict[str, Project] = {}
 ANALYSES: dict[str, AiAnalysisResult] = {}
 LAYOUTS: dict[str, LayoutResult] = {}
 EXPORTS: dict[str, ExportRecord] = {}
+
+WORKFLOW_STAGES = [
+    {
+        "stage_id": "cover",
+        "title": "封面 / Cover",
+        "objective": "用单一英雄视觉、项目标题与明确留白建立系列身份。",
+        "reference_ids": ["01-01", "01-04"],
+        "prompt_focus": "a decisive hero motif, minimal title zone, controlled negative space, immediate collection identity",
+    },
+    {
+        "stage_id": "inspiration",
+        "title": "灵感研究 / Inspiration",
+        "objective": "以可追溯的原始研究、图像序列与短注释说明灵感来源。",
+        "reference_ids": ["02-01", "02-02", "02-03"],
+        "prompt_focus": "primary research, archival image sequences, object studies, short annotations and visible source-to-shape connections",
+    },
+    {
+        "stage_id": "concept-moodboard",
+        "title": "概念情绪板 / Concept Moodboard",
+        "objective": "将研究压缩为色彩、情绪、材质隐喻与视觉命题。",
+        "reference_ids": ["03-01", "03-02"],
+        "prompt_focus": "a synthesized moodboard with palette, atmosphere, material metaphors and a clear visual thesis",
+    },
+    {
+        "stage_id": "silhouette-sketch",
+        "title": "廓形与草图实验 / Silhouette & Sketch",
+        "objective": "展示廓形矩阵、比例实验、草图家族与筛选逻辑。",
+        "reference_ids": ["04-02", "04-06", "04-16"],
+        "prompt_focus": "iterative silhouette matrices, gesture sketches, proportion experiments, selected design families and visible development logic",
+    },
+    {
+        "stage_id": "fabric-experiment",
+        "title": "面料实验 / Fabric Experiment",
+        "objective": "以样布、微距肌理、改造实验和结论说明材料行为。",
+        "reference_ids": ["05-01", "05-03", "05-04"],
+        "prompt_focus": "fabric swatches, macro textures, manipulation tests, drape evidence and concise material conclusions",
+    },
+    {
+        "stage_id": "fitting-render",
+        "title": "试衣与效果图 / Fitting & Render",
+        "objective": "并置试衣证据、结构修正、款式图和最终效果图。",
+        "reference_ids": ["06-02", "06-04", "06-05"],
+        "prompt_focus": "fitting or toile evidence paired with construction corrections, technical flats and resolved fashion renders",
+    },
+    {
+        "stage_id": "lineup",
+        "title": "系列款式图 / Collection Lineup",
+        "objective": "以一致比例展示系列节奏、色彩推进和造型差异。",
+        "reference_ids": ["07-01"],
+        "prompt_focus": "a coherent multi-look collection lineup at consistent scale with controlled variation and readable progression",
+    },
+    {
+        "stage_id": "editorial",
+        "title": "时装大片 / Editorial",
+        "objective": "以摄影、场景、光线与姿态把系列命题转化为最终叙事。",
+        "reference_ids": ["08-02", "08-07", "08-09"],
+        "prompt_focus": "campaign-level editorial art direction, coherent garments, intentional casting, set, gesture, lens and cinematic light",
+    },
+]
+
+DEFAULT_NEGATIVE_PROMPT = (
+    "low quality, illegible long text, random typography, duplicated garments, "
+    "inconsistent collection identity, distorted anatomy, extra limbs, impossible seams, "
+    "generic stock moodboard, copied reference artwork, watermark, logo"
+)
+
+_skill_sync_lock = asyncio.Lock()
+_skill_sync_complete = False
 
 
 TEMPLATES: list[Template] = [
@@ -239,6 +312,7 @@ async def analyze_project(project_id: str, request: AnalyzeProjectRequest) -> Ai
     if settings.deerflow_enabled:
         try:
             client = build_deerflow_client()
+            await ensure_fashion_workflow_skill(client)
             payload = await client.analyze_concept(
                 concept_text=request.concept_text,
                 mode=request.mode.value,
@@ -273,20 +347,33 @@ async def generate_layout(project_id: str, request: GenerateLayoutRequest) -> La
     if settings.deerflow_enabled:
         try:
             client = build_deerflow_client()
+            await ensure_fashion_workflow_skill(client)
+            analysis = ANALYSES.get(request.analysis_id)
             payload = await client.generate_layout(
                 {
                     "project_id": project_id,
+                    "project_name": project.name,
+                    "concept_text": project.concept_text or "",
+                    "mode": project.mode.value,
+                    "style": project.style,
                     "analysis_id": request.analysis_id,
+                    "analysis": (
+                        analysis.model_dump(exclude={"raw_deerflow_response"})
+                        if analysis is not None
+                        else None
+                    ),
                     "layout_style_id": request.layout_style_id,
                     "font_scheme_id": request.font_scheme_id,
                 }
             )
-            result = coerce_layout(project_id, payload)
+            result = coerce_layout(project_id, payload, request=request)
         except Exception as exc:
             logger.warning("DeerFlow layout generation failed, using mock layout: %s", exc)
 
     if result is None:
         result = build_mock_layout(project_id, request)
+
+    result = await materialize_layout_previews(result)
 
     LAYOUTS[result.layout_id] = result
     PROJECTS[project_id] = project.model_copy(
@@ -386,20 +473,48 @@ def build_deerflow_client() -> DeerFlowClient:
     )
 
 
+async def ensure_fashion_workflow_skill(client: DeerFlowClient) -> None:
+    global _skill_sync_complete
+
+    if not settings.deerflow_skill_sync_enabled or _skill_sync_complete:
+        return
+
+    async with _skill_sync_lock:
+        if _skill_sync_complete:
+            return
+        skill_dir = settings.fashion_workflow_skill_dir
+        if not (skill_dir / "SKILL.md").exists():
+            raise FileNotFoundError(f"Fashion workflow skill not found: {skill_dir}")
+        status = await client.ensure_custom_skill(skill_dir)
+        if not status.get("enabled"):
+            raise RuntimeError(f"Fashion workflow skill is not enabled: {status}")
+        logger.info("DeerFlow skill ready: %s", status)
+        _skill_sync_complete = True
+
+
 def build_mock_analysis(request: AnalyzeProjectRequest) -> AiAnalysisResult:
     lower_text = request.concept_text.lower()
     if "organic" in lower_text or "有机" in request.concept_text:
         style = "流动有机风格"
         mood = "柔和、自然、材料感"
         keywords = ["有机", "材质", "流动", "自然肌理"]
+        palette = ["雾灰绿", "柔和象牙白", "深苔藓绿"]
+        materials = ["半透明欧根纱", "褶皱棉麻", "再生纤维"]
+        silhouette_family = "流动包裹、柔软层叠与局部体积扩张"
     elif request.mode == LayoutModeId.basic:
         style = "极简高留白"
         mood = "清晰、克制、秩序化"
         keywords = ["留白", "网格", "清晰", "作品归档"]
+        palette = ["暖白", "石墨黑", "信号红"]
+        materials = ["精纺羊毛", "挺括棉", "哑光尼龙"]
+        silhouette_family = "清晰直线、精确肩线与克制体积"
     else:
         style = "实验性不对称网格"
         mood = "冷静、克制、结构化"
         keywords = ["解构", "建筑", "不对称", "空间张力"]
+        palette = ["骨白", "炭黑", "氧化红"]
+        materials = ["挺括斜纹布", "半透明薄膜", "压褶技术面料"]
+        silhouette_family = "偏移轴线、不对称包裹与建筑式放量"
 
     return AiAnalysisResult(
         analysis_id=f"analysis_{uuid4().hex[:10]}",
@@ -453,26 +568,89 @@ def build_mock_analysis(request: AnalyzeProjectRequest) -> AiAnalysisResult:
                 tone="情绪化",
             ),
         ],
+        creative_direction=CreativeDirection(
+            collection_title="Form Follows Concept",
+            concept_summary=request.concept_text.strip() or "将服装概念转译为结构、材料与影像节奏。",
+            audience="服装作品集评审、设计工作室与品牌提案受众",
+            palette=palette,
+            materials=materials,
+            silhouette_family=silhouette_family,
+            signature_details=["可见结构线", "重复模块细节", "前后关系的非对称处理"],
+            image_language="编辑感横向构图、克制光线、清晰材质层次与一致的冷静镜头语言",
+            continuity_key=f"{style} / {silhouette_family} / {palette[0]}-{palette[-1]}",
+        ),
+        stage_plan=[
+            WorkflowStagePlan(
+                stage_id=stage["stage_id"],
+                title=stage["title"],
+                objective=stage["objective"],
+                reference_ids=stage["reference_ids"],
+            )
+            for stage in WORKFLOW_STAGES
+        ],
+    )
+
+
+def _build_stage_prompt(
+    stage: dict[str, object],
+    project: Project | None,
+    analysis: AiAnalysisResult | None,
+) -> str:
+    direction = analysis.creative_direction if analysis else CreativeDirection(
+        palette=["bone white", "charcoal", "oxidized red"],
+        materials=["structured twill", "translucent technical textile"],
+        silhouette_family="asymmetric architectural volumes",
+        signature_details=["visible construction lines", "offset closures"],
+        image_language="controlled editorial light and a cool, precise camera language",
+        continuity_key="architectural asymmetry / visible structure / restrained contrast",
+    )
+    palette = ", ".join(direction.palette)
+    materials = ", ".join(direction.materials)
+    signature_details = ", ".join(direction.signature_details)
+    project_name = project.name if project else direction.collection_title
+    return (
+        f"Landscape fashion portfolio spread for the collection '{project_name}', "
+        f"stage: {stage['stage_id']}. Show {stage['prompt_focus']}. "
+        f"Maintain the collection DNA: {direction.silhouette_family}; materials: {materials}; "
+        f"palette: {palette}; signature details: {signature_details}. "
+        f"Use {direction.image_language}. Apply a professional editorial hierarchy with intentional "
+        "negative space, short labels and reserved text zones instead of long generated paragraphs. "
+        "High-end fashion school portfolio presentation, coherent with every other stage, no copied reference design."
     )
 
 
 def build_mock_layout(project_id: str, request: GenerateLayoutRequest) -> LayoutResult:
-    spread_urls = ensure_mock_spread_assets(project_id)
     project = get_project(project_id)
+    analysis = ANALYSES.get(request.analysis_id)
+    direction = analysis.creative_direction if analysis else CreativeDirection(
+        palette=["骨白", "炭黑", "氧化红"],
+        continuity_key="实验性结构 / 克制对比 / 编辑式留白",
+    )
     return LayoutResult(
         layout_id=f"layout_{uuid4().hex[:10]}",
         project_id=project_id,
-        title="Form Follows Concept",
+        title=direction.collection_title or (project.name if project else "Form Follows Concept"),
         spreads=[
-            LayoutSpread(index=1, title="Look 01", preview_url=spread_urls[0], notes="Hero image, swatches and silhouette studies."),
-            LayoutSpread(index=2, title="Look 02", preview_url=spread_urls[1], notes="Front/back composition and material detail blocks."),
-            LayoutSpread(index=3, title="Look 03", preview_url=spread_urls[2], notes="Process fragments and editorial closing spread."),
+            LayoutSpread(
+                index=index,
+                stage_id=str(stage["stage_id"]),
+                title=str(stage["title"]),
+                preview_url="",
+                notes=str(stage["objective"]),
+                prompt=_build_stage_prompt(stage, project, analysis),
+                negative_prompt=DEFAULT_NEGATIVE_PROMPT,
+                reference_ids=list(stage["reference_ids"]),
+                output_type="portfolio_spread",
+            )
+            for index, stage in enumerate(WORKFLOW_STAGES, start=1)
         ],
         project_info={
             "mode": (project.mode.value if project else "moodboard"),
             "style": project.style if project else "实验性不对称网格",
             "fonts": request.font_scheme_id.replace("_", " "),
-            "size": "A4 (210 x 297mm)",
+            "size": "A4 landscape",
+            "palette": " / ".join(direction.palette) or "骨白 / 炭黑 / 氧化红",
+            "continuity_key": direction.continuity_key or "实验性结构 / 克制对比 / 编辑式留白",
         },
     )
 
@@ -485,25 +663,52 @@ def coerce_analysis(payload: dict) -> AiAnalysisResult:
         ).model_copy(update={"raw_deerflow_response": payload})
 
     try:
-        return AiAnalysisResult(**candidate)
+        result = AiAnalysisResult(**candidate)
+        if not result.stage_plan:
+            result = result.model_copy(
+                update={
+                    "stage_plan": [
+                        WorkflowStagePlan(
+                            stage_id=stage["stage_id"],
+                            title=stage["title"],
+                            objective=stage["objective"],
+                            reference_ids=stage["reference_ids"],
+                        )
+                        for stage in WORKFLOW_STAGES
+                    ]
+                }
+            )
+        return result
     except Exception:
         mock = build_mock_analysis(AnalyzeProjectRequest(concept_text="", mode=LayoutModeId.moodboard))
         return mock.model_copy(update={"raw_deerflow_response": payload})
 
 
-def coerce_layout(project_id: str, payload: dict) -> LayoutResult:
+def coerce_layout(
+    project_id: str,
+    payload: dict,
+    request: GenerateLayoutRequest | None = None,
+) -> LayoutResult:
     candidate = extract_json_payload(payload)
     if isinstance(candidate, dict):
         try:
             if "project_id" not in candidate:
                 candidate["project_id"] = project_id
-            return LayoutResult(**candidate)
+            result = LayoutResult(**candidate)
+            expected_stages = [stage["stage_id"] for stage in WORKFLOW_STAGES]
+            if (
+                len(result.spreads) == len(WORKFLOW_STAGES)
+                and [spread.stage_id for spread in result.spreads] == expected_stages
+                and all(spread.prompt.strip() and spread.negative_prompt.strip() for spread in result.spreads)
+            ):
+                return result
         except Exception:
             pass
 
     return build_mock_layout(
         project_id,
-        GenerateLayoutRequest(
+        request
+        or GenerateLayoutRequest(
             analysis_id="analysis_deerflow",
             layout_style_id="style_experimental_grid",
             font_scheme_id="didone_editorial",
@@ -511,33 +716,78 @@ def coerce_layout(project_id: str, payload: dict) -> LayoutResult:
     )
 
 
+async def materialize_layout_previews(result: LayoutResult) -> LayoutResult:
+    semaphore = asyncio.Semaphore(2)
+
+    async def materialize(spread: LayoutSpread) -> LayoutSpread:
+        if spread.preview_url:
+            return spread
+        async with semaphore:
+            preview_url = await generate_portfolio_image(
+                prompt=spread.prompt,
+                negative_prompt=spread.negative_prompt,
+                stage_id=spread.stage_id,
+                stage_title=spread.title,
+                task_id=f"{result.layout_id}_{spread.index:02d}",
+            )
+        return spread.model_copy(update={"preview_url": preview_url})
+
+    spreads = await asyncio.gather(*(materialize(spread) for spread in result.spreads))
+    return result.model_copy(update={"spreads": list(spreads)})
+
+
+def _json_object_from_text(text: str) -> dict | list | None:
+    cleaned = text.strip()
+    if cleaned.startswith("```") and cleaned.endswith("```"):
+        cleaned = cleaned[3:-3].strip()
+        if cleaned.lower().startswith("json"):
+            cleaned = cleaned[4:].strip()
+
+    try:
+        direct = json.loads(cleaned)
+        if isinstance(direct, (dict, list)):
+            return direct
+    except json.JSONDecodeError:
+        pass
+
+    decoder = JSONDecoder()
+    for index, char in enumerate(cleaned):
+        if char not in "[{":
+            continue
+        try:
+            value, _ = decoder.raw_decode(cleaned[index:])
+        except json.JSONDecodeError:
+            continue
+        if isinstance(value, (dict, list)):
+            return value
+    return None
+
+
+def _iter_response_texts(value: object) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    texts: list[str] = []
+    if isinstance(value, list):
+        for item in value:
+            texts.extend(_iter_response_texts(item))
+    elif isinstance(value, dict):
+        for key in ("content", "text", "output", "result", "message", "response", "messages"):
+            if key in value:
+                texts.extend(_iter_response_texts(value[key]))
+        for key, child in value.items():
+            if key not in {"content", "text", "output", "result", "message", "response", "messages"} and isinstance(child, (dict, list)):
+                texts.extend(_iter_response_texts(child))
+    return texts
+
+
 def extract_json_payload(payload: dict) -> dict | list | str:
     if "analysis_id" in payload or "layout_id" in payload:
         return payload
 
-    text_candidates: list[str] = []
-    for key in ("content", "output", "result", "message"):
-        value = payload.get(key)
-        if isinstance(value, str):
-            text_candidates.append(value)
-        elif isinstance(value, dict):
-            return value
-
-    messages = payload.get("messages")
-    if isinstance(messages, list):
-        for message in messages:
-            if isinstance(message, dict) and isinstance(message.get("content"), str):
-                text_candidates.append(message["content"])
-
-    for text in text_candidates:
-        cleaned = text.strip()
-        if cleaned.startswith("```"):
-            cleaned = cleaned.strip("`")
-            cleaned = cleaned.replace("json", "", 1).strip()
-        try:
-            return json.loads(cleaned)
-        except json.JSONDecodeError:
-            continue
+    for text in _iter_response_texts(payload):
+        candidate = _json_object_from_text(text)
+        if candidate is not None:
+            return candidate
 
     return payload
 
@@ -589,6 +839,7 @@ def create_export_record(
         f"AI Layout mock export\nproject={project_name}\nlayout={layout_id}\nformat={export_format.value}\n",
         encoding="utf-8",
     )
+    layout = LAYOUTS.get(layout_id)
     return ExportRecord(
         id=export_id,
         project_id=project_id,
@@ -597,6 +848,6 @@ def create_export_record(
         status=ExportStatus.ready,
         file_url=f"/generated/ai-layout/exports/{filename}",
         file_size="4.2 MB",
-        spread_count=3,
+        spread_count=len(layout.spreads) if layout is not None else len(WORKFLOW_STAGES),
         expires_at=datetime.utcnow() + timedelta(days=30),
     )
